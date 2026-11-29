@@ -1,17 +1,8 @@
 // WA Sender Multi: floating panel inside WhatsApp Web. Opens the chat for a number
 // in the current window and fills the templated message WITHOUT sending it.
+// The WhatsApp automation lives in wa.js, the Bulk tab in bulk.js.
 (() => {
-  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const digitsOf = (s) => (s || "").replace(/\D/g, "");
-
-  async function waitFor(fn, timeout = 4000, step = 100) {
-    for (let t = 0; t < timeout; t += step) {
-      const v = fn();
-      if (v) return v;
-      await sleep(step);
-    }
-    return null;
-  }
+  const digitsOf = WA.digitsOf;
 
   // ---------- UI ----------
   // Remove a stale panel left behind by an earlier copy (e.g. after an extension reload).
@@ -24,7 +15,7 @@
   root.innerHTML = `
     <style>
       * { box-sizing: border-box; font: 14px system-ui, sans-serif; }
-      .wrap { display: flex; flex-direction: column; align-items: flex-start; }
+      .wrap { display: flex; flex-direction: column; align-items: flex-start; direction: ltr; text-align: left; } /* Hebrew WhatsApp is dir=rtl */
       .wrap.below { flex-direction: column-reverse; }
       .fab { width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer;
              background: #25d366; box-shadow: 0 2px 8px rgba(0,0,0,.3); display: grid; place-items: center; }
@@ -44,9 +35,16 @@
       .links a { font-size: 11px; color: #888; }
       .fab { touch-action: none; }
       .status { margin-top: 8px; font-size: 12px; color: #555; min-height: 16px; white-space: pre-wrap; }
+      .panel.wide { width: min(600px, calc(100vw - 40px)); }
+      .tabs { display: flex; gap: 4px; margin-bottom: 6px; border-bottom: 1px solid #e3e3e3; }
+      .tabs button { border: 0; background: none; padding: 6px 12px; cursor: pointer; color: #666; border-bottom: 2px solid transparent; }
+      .tabs button.on { color: #111; font-weight: 600; border-bottom-color: #25d366; }
+      .hidden { display: none !important; }
     </style>
     <div class="wrap">
       <div class="panel">
+        <div class="tabs"><button id="tab-single" class="on">Single</button><button id="tab-bulk">Bulk</button></div>
+        <div id="single">
         <label>Phone (paste any format)</label>
         <input id="phone" dir="ltr" autocomplete="off">
         <div class="num" id="num"></div>
@@ -58,6 +56,8 @@
           <button class="b primary" id="go">Open chat</button>
         </div>
         <div class="status" id="status"></div>
+        </div>
+        <div id="bulk" class="hidden"></div>
         <div class="links"><a href="#" id="settings">Settings</a><a href="#" id="resetpos">Reset button position</a></div>
       </div>
       <button class="fab" id="fab" title="WA Sender Multi">
@@ -121,15 +121,23 @@
   function setPos(left, top) {
     left = Math.max(0, Math.min(left, innerWidth - 44));
     top = Math.max(0, Math.min(top, innerHeight - 44));
-    host.style.left = Math.round(left) + "px";
-    host.style.top = Math.round(top) + "px";
-    host.style.bottom = "";
     const below = top < innerHeight / 2; // open the panel towards the larger space
+    host.style.left = Math.round(left) + "px";
+    // Anchor the side the panel grows away from, so an open panel never pushes the button off-screen.
+    host.style.top = below ? Math.round(top) + "px" : "";
+    host.style.bottom = below ? "" : Math.round(innerHeight - top - 40) + "px";
     wrap.classList.toggle("below", below);
     panel.style.maxHeight = Math.max(200, below ? innerHeight - top - 70 : top - 20) + "px";
   }
 
+  // Keep a wide panel inside the window when the button is near the right edge.
+  function fitPanel() {
+    const w = panel.offsetWidth || 0;
+    panel.style.marginLeft = Math.min(0, innerWidth - host.offsetLeft - w - 10) + "px";
+  }
+
   function place() {
+    fitPanel();
     if (dragging) return;
     if (savedPos) return setPos(savedPos.left, savedPos.top);
     const r = titleRect();
@@ -141,7 +149,8 @@
   let dragging = false;
   let moved = false;
   $("fab").addEventListener("pointerdown", (e) => {
-    const start = { x: e.clientX, y: e.clientY, left: host.offsetLeft, top: host.offsetTop };
+    const fr = $("fab").getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY, left: fr.left, top: fr.top };
     dragging = true;
     moved = false;
     const onMove = (ev) => {
@@ -155,7 +164,8 @@
       removeEventListener("pointerup", onUp);
       dragging = false;
       if (moved) {
-        savedPos = { left: host.offsetLeft, top: host.offsetTop };
+        const r = $("fab").getBoundingClientRect();
+        savedPos = { left: r.left, top: r.top };
         try { localStorage.setItem(POS_KEY, JSON.stringify(savedPos)); } catch {}
       }
     };
@@ -184,7 +194,7 @@
   const fieldInputs = () => [...$("fields").querySelectorAll("input")];
 
   // Keep WhatsApp's global keyboard shortcuts from stealing our keystrokes.
-  for (const ev of ["keydown", "keyup", "keypress", "input", "paste", "copy", "cut"]) {
+  for (const ev of ["keydown", "keyup", "keypress", "input", "paste", "copy", "cut", "dragenter", "dragover", "drop"]) {
     wrap.addEventListener(ev, (e) => e.stopPropagation());
   }
 
@@ -253,7 +263,7 @@
   $("phone").addEventListener("input", refresh);
   // Enter moves to the next field; on the last field it opens the chat.
   panel.addEventListener("keydown", (e) => {
-    if (e.key !== "Enter" || e.isComposing || e.target.tagName !== "INPUT") return;
+    if (e.key !== "Enter" || e.isComposing || e.target.tagName !== "INPUT" || !$("single").contains(e.target)) return;
     e.preventDefault();
     const inputs = [$("phone"), ...fieldInputs()];
     const next = inputs[inputs.indexOf(e.target) + 1];
@@ -269,7 +279,8 @@
     if (!alive()) return status(STALE, "err");
     if (wrap.classList.contains("open")) {
       await reloadConfig(); // picks up settings changes each time the panel opens
-      $("phone").focus();
+      bulk.onOpen();
+      if (!$("single").classList.contains("hidden")) $("phone").focus();
     }
   }
   $("fab").addEventListener("click", () => { if (!moved) togglePanel(); });
@@ -301,27 +312,19 @@
     const digits = digitsOf(number);
     $("go").disabled = true;
     status("Opening chat…");
-    const failures = [];
+    let failures = [];
     try {
-      for (const [label, open] of [["direct", openChatDirect], ["search", openChatInPlace]]) {
-        let result;
-        try {
-          result = await open(digits);
-        } catch (e) {
-          result = e.message;
-        }
-        if (result === true) {
-          await fillComposer(text);
-          status(`Ready in chat with ${number} — review it and press Enter in WhatsApp.`);
-          clearFields();
-          wrap.classList.remove("open");
-          return;
-        }
-        if (String(result).includes("isn't on WhatsApp")) {
-          return status(`${number} isn't on WhatsApp.`, "err");
-        }
-        failures.push(`${label}: ${result}`);
+      // UI only: + New chat → the number → the result (no WhatsApp code is called).
+      const res = await WA.openViaNewChat(digits);
+      if (res.ok) {
+        await WA.fillComposer(text);
+        status(`Ready in chat with ${number} — review it and press Enter in WhatsApp.`);
+        clearFields();
+        wrap.classList.remove("open");
+        return;
       }
+      if (res.noResult) return status(`New chat found nothing for ${number}: it isn't on WhatsApp.`, "err");
+      failures = [res.error];
     } catch (e) {
       failures.push("fill: " + e.message);
     } finally {
@@ -334,123 +337,17 @@
            `open the chat yourself and paste (Ctrl+V / Cmd+V).\n\nDetails: ${failures.join(" | ")}`, "err");
   }
 
-  // Open the chat through WhatsApp Web's own code (runs in the page via background.js).
-  async function openChatDirect(digits) {
-    const before = document.querySelector("#main");
-    const res = await chrome.runtime.sendMessage({ type: "openChat", digits });
-    if (!res || !res.ok) return (res && res.error) || "no response";
-    const key = digits.slice(-8);
-    const opened = await waitFor(() => {
-      const main = document.querySelector("#main");
-      if (!main || !main.querySelector('footer [contenteditable="true"]')) return null;
-      const header = main.querySelector("header");
-      // res.verified: WhatsApp itself confirmed this chat is now the active one.
-      return res.verified || main !== before || digitsOf(header && header.textContent).includes(key);
-    }, 4000);
-    return opened ? true : "chat did not open";
+  // ---------- tabs ----------
+  const bulk = mountBulk($("bulk"), { alive, STALE });
+  function showTab(name) {
+    $("single").classList.toggle("hidden", name !== "single");
+    $("bulk").classList.toggle("hidden", name !== "bulk");
+    $("tab-single").classList.toggle("on", name === "single");
+    $("tab-bulk").classList.toggle("on", name === "bulk");
+    panel.classList.toggle("wide", name === "bulk");
+    try { localStorage.setItem("wa-sender-multi-tab", name); } catch {}
   }
-
-  // ---------- WhatsApp DOM automation ----------
-  function realClick(el) {
-    for (const type of ["mousedown", "mouseup", "click"]) {
-      el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
-    }
-  }
-
-  const isEditable = (el) => el && (el.isContentEditable || el.tagName === "INPUT");
-  const outsideUs = (el) => el && el !== host && !el.closest("#main");
-
-  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-  const notOurs = (el) => !host.contains(el) && !el.closest("#main");
-
-  function findNewChatButton() {
-    const selectors = ['[data-icon="new-chat-outline"]', '[data-icon*="new-chat"]', '[data-icon*="chat-plus"]',
-      '[aria-label="New chat"]', '[title="New chat"]', '[aria-label="צ\'אט חדש"]', '[title="צ\'אט חדש"]'];
-    for (const sel of selectors) {
-      for (const el of document.querySelectorAll(sel)) {
-        if (visible(el) && notOurs(el)) return el.closest('button, [role="button"]') || el;
-      }
-    }
-    return null;
-  }
-
-  // The chat list's own search box ("Search or start a new chat").
-  function findSearchBox() {
-    const editable = 'input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"]';
-    const candidates = [
-      ...document.querySelectorAll('[aria-label*="Search" i], [placeholder*="Search" i], [aria-label*="חיפוש"], [placeholder*="חיפוש"]'),
-      ...document.querySelectorAll("#side input, #side [contenteditable='true']"),
-    ];
-    for (const el of candidates) {
-      if (el.matches(editable) && visible(el) && notOurs(el)) return el;
-    }
-    return null;
-  }
-
-  function typeInto(el, text) {
-    el.focus();
-    if (el.tagName === "INPUT") {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      setter.call(el, text);
-      el.dispatchEvent(new Event("input", { bubbles: true }));
-    } else {
-      document.execCommand("selectAll");
-      document.execCommand("insertText", false, text);
-    }
-  }
-
-  async function openChatInPlace(digits) {
-    const key = digits.slice(-8); // matches "+972 50-123-4567", "050-1234567", etc.
-    const before = document.querySelector("#main");
-    let search = findSearchBox();
-    if (!search) {
-      const btn = findNewChatButton();
-      if (!btn) return "search box and New chat button not found";
-      realClick(btn);
-      // The "New chat" drawer focuses its search box when it opens.
-      search = await waitFor(() => {
-        const a = document.activeElement;
-        return isEditable(a) && outsideUs(a) ? a : null;
-      }, 3000);
-      if (!search) return "search box not found";
-    }
-    typeInto(search, "+" + digits);
-
-    // Wait for a result row that shows this number.
-    const row = await waitFor(() => {
-      const rows = document.querySelectorAll('[role="listitem"], [role="row"], [role="option"]');
-      for (const r of rows) {
-        if (r.contains(search) || r.closest("#main") || host.contains(r)) continue;
-        if (digitsOf(r.textContent).includes(key)) return r;
-      }
-      return null;
-    }, 5000);
-    if (!row) {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      return "number not found in search results";
-    }
-    realClick(row.querySelector('[role="button"], [tabindex]') || row);
-
-    // Wait for the conversation to switch to that chat.
-    const opened = await waitFor(() => {
-      const main = document.querySelector("#main");
-      if (!main || !main.querySelector('footer [contenteditable="true"]')) return null;
-      const header = main.querySelector("header");
-      return main !== before || digitsOf(header && header.textContent).includes(key);
-    }, 4000);
-    return opened ? true : "chat did not open after clicking the result";
-  }
-
-  async function fillComposer(text) {
-    const box = await waitFor(() => document.querySelector('#main footer [contenteditable="true"]'), 3000);
-    if (!box) throw new Error("composer not found");
-    box.focus();
-    document.execCommand("selectAll"); // replace any existing draft
-    // Paste keeps line breaks intact in WhatsApp's editor.
-    const dt = new DataTransfer();
-    dt.setData("text/plain", text);
-    box.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    await sleep(150);
-    if (!box.textContent.trim()) document.execCommand("insertText", false, text);
-  }
+  $("tab-single").addEventListener("click", () => showTab("single"));
+  $("tab-bulk").addEventListener("click", () => showTab("bulk"));
+  try { if (localStorage.getItem("wa-sender-multi-tab") === "bulk") showTab("bulk"); } catch {}
 })();

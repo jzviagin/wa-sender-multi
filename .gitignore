@@ -3,3 +3,5 @@ __pycache__/
 dist/
 safari/build/
 xcuserdata/
+test/node_modules/
+test/out/

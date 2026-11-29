@@ -4,20 +4,29 @@
 <meta charset="utf-8">
 <title>WA Sender Multi settings</title>
 <style>
-  body { font: 14px system-ui, sans-serif; max-width: 640px; margin: 32px auto; padding: 0 16px; color: #111; background: #fff; }
+  body { font: 14px system-ui, sans-serif; max-width: 760px; margin: 32px auto; padding: 0 16px; color: #111; background: #fff; }
   h1 { font-size: 20px; }
+  h2 { font-size: 17px; margin-top: 40px; border-top: 1px solid #eee; padding-top: 20px; }
   label { display: block; font-weight: 600; margin: 20px 0 6px; }
   .hint { color: #666; font-size: 12px; margin: 4px 0; }
-  textarea { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+  textarea, input[type=text], input[type=password], input[type=number] { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font: inherit; }
+  input[type=number] { width: 100px; }
   #message { height: 140px; }
   #params { height: 110px; }
   .chips button { margin: 4px 4px 0 0; padding: 3px 10px; border-radius: 12px; border: 1px solid #1fae55; background: #e9f9ef; cursor: pointer; }
   .preview { margin-top: 6px; padding: 10px; border-radius: 8px; background: #dcf8c6; white-space: pre-wrap; }
   .warn { color: #b36b00; margin-top: 8px; }
-  .row { margin-top: 20px; display: flex; gap: 8px; align-items: center; }
-  .row button { padding: 8px 16px; border-radius: 6px; border: 1px solid #ccc; background: #f5f5f5; cursor: pointer; }
-  .row button.primary { background: #25d366; border-color: #1fae55; color: #fff; font-weight: 600; }
-  #saved { color: #1a7f37; }
+  .row { margin-top: 20px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { padding: 8px 16px; border-radius: 6px; border: 1px solid #ccc; background: #f5f5f5; cursor: pointer; }
+  button.primary { background: #25d366; border-color: #1fae55; color: #fff; font-weight: 600; }
+  button.small { padding: 3px 10px; font-size: 12px; }
+  .saved { color: #1a7f37; }
+  .run { border: 1px solid #e3e3e3; border-radius: 8px; margin: 10px 0; padding: 8px 12px; }
+  .run summary { cursor: pointer; }
+  .run table { border-collapse: collapse; width: 100%; font-size: 12px; margin-top: 8px; }
+  .run td, .run th { border-bottom: 1px solid #f0f0f0; padding: 3px 4px; text-align: start; vertical-align: top; }
+  .run pre { font: 11px ui-monospace, monospace; white-space: pre-wrap; margin: 4px 0; max-height: 260px; overflow: auto; background: #fafafa; padding: 6px; }
+  .run img { max-width: 100%; border: 1px solid #ddd; margin-top: 4px; }
 </style>
 </head>
 <body>
@@ -39,9 +48,62 @@
   <div class="row">
     <button class="primary" id="save">Save</button>
     <button id="reset">Restore default</button>
-    <span id="saved"></span>
+    <span class="saved" id="saved"></span>
   </div>
+
+  <h2 id="bulk">Bulk sending</h2>
+  <div class="hint">Stored on this computer only (not synced).</div>
+
+  <label for="apiKey">Anthropic API key</label>
+  <div class="hint">Used to read screenshots and write the message. Get one at console.anthropic.com → API keys.</div>
+  <input type="password" id="apiKey" autocomplete="off" placeholder="sk-ant-...">
+
+  <label for="senderName">Your name (used in the message)</label>
+  <input type="text" id="senderName" dir="auto">
+
+  <label for="testPhone">Test number for "Send to myself"</label>
+  <div class="hint">Your own number or a second phone. In that mode, every message goes here instead of to the owners.</div>
+  <input type="text" id="testPhone" dir="ltr" placeholder="050-1234567">
+
+  <label for="recentDays">Skip owners you messaged in the last … days</label>
+  <div class="hint">Turn the check on or off in the panel (Bulk tab → 3. Send).</div>
+  <input type="number" id="recentDays" min="0" max="365">
+
+  <label>Pause between messages (Live and Send to myself)</label>
+  <div class="hint">Each pause is a random number of seconds in this range. Shorter pauses make sending faster, and more likely to get your number restricted by WhatsApp.</div>
+  <div class="row" style="margin-top:6px">
+    from <input type="number" id="gapMin" min="0" max="600"> to <input type="number" id="gapMax" min="0" max="600"> seconds
+  </div>
+  <div class="warn" id="gapWarn"></div>
+
+  <div class="row">
+    <button class="primary" id="saveBulk">Save</button>
+    <span class="saved" id="savedBulk"></span>
+  </div>
+
+  <h2 id="runs">Runs</h2>
+  <div class="hint">The last 20 bulk runs, with every step per row. Download one to send it for debugging.</div>
+  <div class="row">
+    <button id="refreshRuns" class="small">Refresh</button>
+    <button id="clearRuns" class="small">Delete all run logs</button>
+    <button id="clearSent" class="small">Forget sent history</button>
+    <span class="hint" id="sentInfo"></span>
+  </div>
+  <div id="runList"></div>
+
+  <h2 id="debug">Debug log</h2>
+  <div class="hint">A step-by-step record of what the extension did (requests, Claude calls, background restarts, errors, the WhatsApp window going to the background).
+    When something goes wrong, save the debug file and send it. It's saved to Downloads and has the names, numbers and messages of your recent runs, but never your API key.</div>
+  <div class="row">
+    <button id="saveDebug" class="small">Save debug file</button>
+    <button id="copyDebug" class="small">Copy</button>
+    <button id="clearDebug" class="small">Clear debug log</button>
+    <span class="hint" id="debugInfo"></span>
+  </div>
+
   <script src="config.js"></script>
+  <script src="bulklib.js"></script>
+  <script src="debuglog.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

@@ -23,6 +23,11 @@ and upload the new zip on the item's **Package** tab.
 > automatically: you review the message and press Enter yourself.
 >
 > Set your message and fields on the settings page.
+>
+> The Bulk tab sends a personalized message to a list of owners: paste a screenshot
+> or CSV of the list, let Claude (your own Anthropic API key) write the message, check
+> the list and the message, and press send. Numbers not on WhatsApp and people you
+> messaged recently are skipped, and messages are spaced out.
 
 - **Category:** Workflow & Planning (or Tools)
 - **Language:** Hebrew (or English)
@@ -34,8 +39,8 @@ and upload the new zip on the item's **Package** tab.
 
 **Single purpose**
 
-> Fills a user-defined message template for a given phone number into a WhatsApp
-> Web chat so the user can review and send it.
+> Sends user-approved, personalized messages to phone numbers in WhatsApp Web: one at
+> a time for the user to review and send, or to a list the user has checked.
 
 **Permission justifications**
 
@@ -43,15 +48,26 @@ and upload the new zip on the item's **Package** tab.
   page. It also loads the panel into a WhatsApp Web tab that was open before the
   extension was installed, so the user doesn't have to reload WhatsApp.
 - **storage:** Saves the user's message template and field names so they persist
-  and sync across the user's computers.
+  and sync across the user's computers, plus the Bulk tab's API key, list draft,
+  run logs and sent history on the local computer.
+- **unlimitedStorage:** Run logs can include failure screenshots, which may exceed
+  the default local storage quota.
+- **power:** Keeps the computer from going to sleep while a bulk run the user started is
+  sending (released when the run ends or the WhatsApp tab closes).
+- **activeTab:** Takes a screenshot of the WhatsApp tab when a bulk message fails,
+  for the run log.
+- **Host permission (api.anthropic.com):** Calls Claude with the user's own API key
+  to read a pasted screenshot and write the message.
 - **Host permission (web.whatsapp.com):** The extension only works on WhatsApp
   Web, where it shows its panel and opens chats. It runs on no other site.
 - **Remote code:** No. All code is included in the package.
 
 **Data usage**
 
-Leave every data type unchecked. Phone numbers and names are only used inside
-the page to fill in the message. They are not stored or sent anywhere. Then tick
+Tick **Personally identifiable information** (names and phone numbers in a pasted
+screenshot are sent to Anthropic's API with the user's own key, and kept in local
+run logs) and **Personal communications** (the extension reads the dates of the
+user's recent WhatsApp messages with listed numbers, locally only). Then tick
 the three certification boxes (no selling or transfer of data, no unrelated use,
 no creditworthiness use).
 

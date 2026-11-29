@@ -20,6 +20,12 @@
 		1C54368930990E9600EE9F32 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368030990E9600EE9F32 /* background.js */; };
 		1C54368A30990E9600EE9F32 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368130990E9600EE9F32 /* options.js */; };
 		1C54368B30990E9600EE9F32 /* phone.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368230990E9600EE9F32 /* phone.js */; };
+		1C5436A230990E9600EE9F32 /* bulklib.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A130990E9600EE9F32 /* bulklib.js */; };
+		1C5436A430990E9600EE9F32 /* wa.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A330990E9600EE9F32 /* wa.js */; };
+		1C5436A630990E9600EE9F32 /* bulk.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A530990E9600EE9F32 /* bulk.js */; };
+		1C5436A830990E9600EE9F32 /* ai.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A730990E9600EE9F32 /* ai.js */; };
+		1C5436A830990E9600EE9F34 /* debuglog.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A730990E9600EE9F34 /* debuglog.js */; };
+		1C5436A830990E9600EE9F33 /* page.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C5436A730990E9600EE9F33 /* page.js */; };
 		1C54368C30990E9600EE9F32 /* config.js in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368330990E9600EE9F32 /* config.js */; };
 		1C54368D30990E9600EE9F32 /* icons in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368430990E9600EE9F32 /* icons */; };
 		1C54368E30990E9600EE9F32 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 1C54368530990E9600EE9F32 /* manifest.json */; };
@@ -66,6 +72,12 @@
 		1C54368030990E9600EE9F32 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = ../../../extension/background.js; sourceTree = "<group>"; };
 		1C54368130990E9600EE9F32 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = options.js; path = ../../../extension/options.js; sourceTree = "<group>"; };
 		1C54368230990E9600EE9F32 /* phone.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = phone.js; path = ../../../extension/phone.js; sourceTree = "<group>"; };
+		1C5436A130990E9600EE9F32 /* bulklib.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = bulklib.js; path = ../../../extension/bulklib.js; sourceTree = "<group>"; };
+		1C5436A330990E9600EE9F32 /* wa.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = wa.js; path = ../../../extension/wa.js; sourceTree = "<group>"; };
+		1C5436A530990E9600EE9F32 /* bulk.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = bulk.js; path = ../../../extension/bulk.js; sourceTree = "<group>"; };
+		1C5436A730990E9600EE9F32 /* ai.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = ai.js; path = ../../../extension/ai.js; sourceTree = "<group>"; };
+		1C5436A730990E9600EE9F34 /* debuglog.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = debuglog.js; path = ../../../extension/debuglog.js; sourceTree = "<group>"; };
+		1C5436A730990E9600EE9F33 /* page.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = page.js; path = ../../../extension/page.js; sourceTree = "<group>"; };
 		1C54368330990E9600EE9F32 /* config.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = config.js; path = ../../../extension/config.js; sourceTree = "<group>"; };
 		1C54368430990E9600EE9F32 /* icons */ = {isa = PBXFileReference; lastKnownFileType = folder; name = icons; path = ../../../extension/icons; sourceTree = "<group>"; };
 		1C54368530990E9600EE9F32 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = ../../../extension/manifest.json; sourceTree = "<group>"; };
@@ -145,6 +157,12 @@
 				1C54368030990E9600EE9F32 /* background.js */,
 				1C54368130990E9600EE9F32 /* options.js */,
 				1C54368230990E9600EE9F32 /* phone.js */,
+				1C5436A130990E9600EE9F32 /* bulklib.js */,
+				1C5436A330990E9600EE9F32 /* wa.js */,
+				1C5436A530990E9600EE9F32 /* bulk.js */,
+				1C5436A730990E9600EE9F32 /* ai.js */,
+				1C5436A730990E9600EE9F34 /* debuglog.js */,
+				1C5436A730990E9600EE9F33 /* page.js */,
 				1C54368330990E9600EE9F32 /* config.js */,
 				1C54368430990E9600EE9F32 /* icons */,
 				1C54368530990E9600EE9F32 /* manifest.json */,
@@ -248,6 +266,12 @@
 				1C54368930990E9600EE9F32 /* background.js in Resources */,
 				1C54368E30990E9600EE9F32 /* manifest.json in Resources */,
 				1C54368B30990E9600EE9F32 /* phone.js in Resources */,
+				1C5436A230990E9600EE9F32 /* bulklib.js in Resources */,
+				1C5436A430990E9600EE9F32 /* wa.js in Resources */,
+				1C5436A630990E9600EE9F32 /* bulk.js in Resources */,
+				1C5436A830990E9600EE9F32 /* ai.js in Resources */,
+				1C5436A830990E9600EE9F34 /* debuglog.js in Resources */,
+				1C5436A830990E9600EE9F33 /* page.js in Resources */,
 				1C54368F30990E9600EE9F32 /* options.html in Resources */,
 				1C54368A30990E9600EE9F32 /* options.js in Resources */,
 				1C54368D30990E9600EE9F32 /* icons in Resources */,
@@ -427,6 +451,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER = readwrite;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WA Sender Extension/Info.plist";
@@ -462,6 +487,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_FILE_ACCESS_DOWNLOADS_FOLDER = readwrite;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "WA Sender Extension/Info.plist";

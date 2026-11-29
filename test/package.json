@@ -1,0 +1,13 @@
+{
+  "name": "wa-sender-multi-tests",
+  "private": true,
+  "scripts": {
+    "mock": "node mock-wa.test.js",
+    "real": "node real-wa.test.js",
+    "hidden": "node hidden-wa.test.js",
+    "login": "node real-wa.test.js --login"
+  },
+  "dependencies": {
+    "playwright": "1.56.1"
+  }
+}

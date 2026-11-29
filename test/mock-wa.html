@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>WhatsApp</title></head>
+<body>
+<div id="side"><div style="font-size:22px;padding:10px">WhatsApp</div><button aria-label="New chat" data-icon="new-chat-outline">+</button><input aria-label="Search" type="text"></div>
+<div id="app"></div>
+<script>
+const DAY = 864e5;
+const now = Date.now();
+const sent = []; // every message "sent" through the mock, for assertions
+const wid = (s) => ({ _serialized: s, user: s.split("@")[0], toString() { return s; } });
+function makeChat(id, msgs, extra = {}) {
+  const arr = msgs.map((m, i) => ({ id: { fromMe: m.fromMe, _serialized: id + "_" + i }, t: Math.floor(m.t / 1000), body: m.body || "x", type: m.deleted ? "revoked" : "chat", ack: 3 }));
+  const chat = {
+    id: wid(id), active: false, t: arr.length ? arr[arr.length - 1].t : 0,
+    msgs: { arr, getModelsArray: () => arr, msgLoadState: { noEarlierMsgs: !!extra.noEarlier } },
+    earlier: extra.earlier || [],
+  };
+  return chat;
+}
+const chats = new Map();
+const add = (c) => chats.set(c.id._serialized, c);
+add(makeChat("972532222222@c.us", [{ fromMe: true, t: now - 5 * DAY }, { fromMe: false, t: now - 4 * DAY }]));
+add(makeChat("972543333333@c.us", [{ fromMe: false, t: now - 35 * DAY }], { earlier: [{ fromMe: true, t: now - 40 * DAY }] })); // old: their last message 35 days ago
+// For the "been in touch recently?" check (UI): a chat whose last message is 45 days old (sends), and
+// one whose last message is a deleted one with no date of its own, under "Yesterday" (skips).
+add(makeChat("972524444444@c.us", [{ fromMe: true, t: now - 50 * DAY }, { fromMe: false, t: now - 45 * DAY }]));
+add(makeChat("972525555555@c.us", [{ fromMe: true, t: now - 60 * DAY }, { fromMe: true, t: now - DAY, deleted: true }]));
+const NOT_ON_WA = new Set(["972500000000"]);
+
+const Chat = {
+  get: (w) => chats.get(w._serialized || String(w)),
+  getModelsArray: () => [...chats.values()],
+  getActive: () => [...chats.values()].find((c) => c.active),
+};
+const modules = {
+  WAWebWidFactory: { createWid: (s) => wid(s) },
+  WAWebQueryExistsJob: { queryWidExists: async (w) => { if (window.__arm) { window.__arm = false; window.MOCK_LOOKUP_FAIL = 1; } else if (window.MOCK_LOOKUP_FAIL > 0) { window.MOCK_LOOKUP_FAIL--; throw new Error("network hiccup"); } return NOT_ON_WA.has(w.user) ? null : { wid: w }; } },
+  WAWebCollections: { Chat },
+  WAWebChatLoadMessages: {
+    loadEarlierMsgs: async (chat) => {
+      if (!chat.earlier.length) { chat.msgs.msgLoadState.noEarlierMsgs = true; return; }
+      const m = chat.earlier.shift();
+      chat.msgs.arr.unshift({ id: { fromMe: m.fromMe, _serialized: "e" + Math.random() }, t: Math.floor(m.t / 1000), body: "old", type: "chat", ack: 3 });
+    },
+  },
+  WAWebFindChatAction: {
+    findOrCreateLatestChat: async (w) => {
+      if (!chats.has(w._serialized)) add(makeChat(w._serialized, []));
+      return { chat: chats.get(w._serialized) };
+    },
+  },
+  WAWebCmd: { Cmd: { openChatBottom: async ({ chat }) => openChat(chat) } },
+  // Sends without the UI (the real one keeps working while the window is hidden).
+  WAWebSendTextMsgChatAction: {
+    sendTextMsgToChat: async (chat, text) => {
+      const m = { id: { fromMe: true, _serialized: "d" + sent.length }, t: Math.floor(Date.now() / 1000), body: text, type: "chat", ack: window.MOCK_ACK ?? 1 };
+      chat.msgs.arr.push(m);
+      sent.push({ to: chat.id.user, text, direct: true });
+    },
+  },
+};
+window.require = (n) => {
+  if (n === "WAWebSendTextMsgChatAction" && window.MOCK_NO_DIRECT) throw new Error("no module " + n);
+  if (!modules[n]) throw new Error("no module " + n);
+  return modules[n];
+};
+
+function openChat(chat) {
+  for (const c of chats.values()) c.active = false;
+  chat.active = true;
+  const main = document.createElement("div");
+  main.id = "main";
+  main.innerHTML = `<header>+${chat.id.user}</header><div class="msgs"></div>
+    <footer><div contenteditable="true" class="box" style="min-height:20px;border:1px solid #ccc"></div>
+    <button aria-label="Send"><span data-icon="send">➤</span></button></footer>`;
+  document.getElementById("app").replaceChildren(main);
+  // The chat's messages as real WhatsApp shows them (Nov 29 2026): a date label before each day
+  // ("Today", "Yesterday", a weekday within the week, else M/D/YYYY), and on each text message a stamp
+  // data-pre-plain-text="[HH:MM, M/D/YYYY] Name: ". A deleted message has no stamp.
+  const msgs = main.querySelector(".msgs");
+  const md = (d) => `${d.getMonth() + 1}/${d.getDate()}/${d.getFullYear()}`;
+  const dayLabel = (d) => {
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const back = Math.round((t0 - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / DAY);
+    return back === 0 ? "Today" : back === 1 ? "Yesterday" : back < 7 ? d.toLocaleDateString("en-US", { weekday: "long" }) : md(d);
+  };
+  const enc = document.createElement("div");
+  enc.setAttribute("role", "row");
+  enc.innerHTML = `<div data-id="enc"><span data-testid="system_message">Messages and calls are end-to-end encrypted.</span></div>`;
+  msgs.append(enc);
+  let lastLabel = null;
+  for (const m of chat.msgs.arr) {
+    const d = new Date(m.t * 1000);
+    const label = dayLabel(d);
+    if (label !== lastLabel) { const dv = document.createElement("div"); dv.tabIndex = -1; dv.innerHTML = `<span>${label}</span>`; msgs.append(dv); lastLabel = label; }
+    const r = document.createElement("div");
+    r.setAttribute("role", "row");
+    const hhmm = d.toTimeString().slice(0, 5);
+    const body = m.type === "revoked" ? `<span>${m.id.fromMe ? "You deleted this message" : "This message was deleted"}</span>`
+      : `<div data-pre-plain-text="[${hhmm}, ${md(d)}] ${m.id.fromMe ? "Me" : "Owner"}: "><span data-testid="selectable-text">${m.body}</span></div>`;
+    r.innerHTML = `<div data-id="${m.id._serialized}"><div data-testid="msg-container">${body}<div data-testid="msg-meta"><span>${hhmm}</span>${m.id.fromMe ? '<span aria-label=" Read "></span>' : ""}</div></div></div>`;
+    msgs.append(r);
+  }
+  if (window.MOCK_RESTRICTED) { // what real WhatsApp shows instead of the message box (Nov 2026)
+    main.querySelector("footer").innerHTML = `<div data-testid="block-message">Your account on linked devices is restricted. You can't start new chats right now. <button>Show details</button></div>`;
+    return;
+  }
+  main.querySelector("button").addEventListener("click", () => {
+    const box = main.querySelector(".box");
+    const text = box.innerText.trim();
+    if (!text) return;
+    if (window.MOCK_BROKEN_SEND) return; // simulate a send button that does nothing
+    const m = { id: { fromMe: true, _serialized: "s" + sent.length }, t: Math.floor(Date.now() / 1000), body: text, type: "chat", ack: 1 };
+    chat.msgs.arr.push(m);
+    sent.push({ to: chat.id.user, text });
+    // Like real WhatsApp Web (Nov 2026): a role="row" message, no "message-out" class; yours carry
+    // their status in msg-meta.
+    const b = document.createElement("div");
+    b.setAttribute("role", "row");
+    b.innerHTML = `<div data-id="s${sent.length}"><div data-testid="msg-container"><span data-testid="selectable-text"></span><div data-testid="msg-meta"><span>12:00</span><span aria-label="${window.MOCK_PENDING ? " Pending " : " Sent "}"></span></div></div></div>`;
+    // An emoji is shown as a picture (alt = the emoji), not as text, like real WhatsApp.
+    const holder = b.querySelector('[data-testid="selectable-text"]');
+    for (const part of text.split(/(\p{Extended_Pictographic})/u)) {
+      if (/^\p{Extended_Pictographic}$/u.test(part)) { const img = document.createElement("img"); img.alt = part; img.width = img.height = 14; holder.append(img); }
+      else holder.append(part);
+    }
+    main.querySelector(".msgs").append(b);
+    box.textContent = "";
+  });
+}
+// Chat list search: finds only numbers that already have a chat. New chat (+): a drawer with its own
+// search box that finds any number on WhatsApp. Clicking a result opens the chat.
+function searchArea(input, holder, onlyExisting, counter) {
+  input.addEventListener("input", () => {
+    holder.replaceChildren();
+    const d = input.value.replace(/\D/g, "");
+    if (d.length < 9) return;
+    setTimeout(() => {
+      const w = wid(d + "@c.us");
+      if (NOT_ON_WA.has(d) || (onlyExisting && !chats.has(w._serialized))) { holder.textContent = `No results found for '${input.value}'`; return; }
+      // As real WhatsApp (Nov 26 2026): a saved contact is a list item showing its name (the test number
+      // is one); any other number on WhatsApp is a bare cell, no list item, showing the number and an
+      // "Add to contacts" button.
+      const CONTACTS = { "972549999999": "David Test (You)" };
+      const title = (t) => `<div role="gridcell"><div data-testid="cell-frame-title"><span>${t}</span></div></div>`;
+      let row;
+      if (CONTACTS[d]) {
+        row = document.createElement("div");
+        row.setAttribute("role", "listitem");
+        row.innerHTML = `<div role="button" tabindex="-1"><div data-testid="cell-frame-container"><img tabindex="-1" alt="">${title(CONTACTS[d])}</div></div>`;
+      } else {
+        row = document.createElement("div");
+        row.setAttribute("role", "button");
+        row.setAttribute("tabindex", "0");
+        row.setAttribute("data-testid", "cell-frame-container");
+        row.innerHTML = `<div><img tabindex="-1" alt=""></div><div>${title("+" + d.slice(0, 3) + " " + d.slice(3, 5) + "-" + d.slice(5, 8) + "-" + d.slice(8))}</div>` +
+          `<div><span><button tabindex="0" aria-label="Add to contacts" data-testid="new-chat-add-contact-btn"><span><svg width="10" height="10"></svg></span></button></span></div>`;
+        const add = row.querySelector("button");
+        const addContact = (e) => { e.stopPropagation(); window.MOCK_ADD_CONTACT = (window.MOCK_ADD_CONTACT || 0) + 1; };
+        add.addEventListener("click", addContact);
+        add.addEventListener("keydown", (e) => { if (e.key === "Enter") addContact(e); });
+      }
+      const open = () => {
+        window[counter] = (window[counter] || 0) + 1;
+        window.MOCK_SEARCH_OPENS = (window.MOCK_SEARCH_OPENS || 0) + 1;
+        if (!chats.has(w._serialized)) add(makeChat(w._serialized, []));
+        holder.replaceChildren(); input.value = "";
+        document.getElementById("drawer")?.remove();
+        openChat(chats.get(w._serialized));
+      };
+      // Like real WhatsApp (measured Nov 25, 2026): bare mouse events on a result are ignored; a whole
+      // click (pointer events first, with a position) or Enter on the result opens the chat.
+      // MOCK_IGNORE_RESULT_INPUT: nothing but a real click works (to test that failure).
+      let pressed = false;
+      row.addEventListener("pointerdown", (e) => { pressed = e.clientX > 0 || e.isTrusted; });
+      row.addEventListener("click", (e) => {
+        const ok = e.isTrusted || (pressed && !window.MOCK_IGNORE_RESULT_INPUT);
+        pressed = false;
+        if (!ok) { window.MOCK_IGNORED_CLICKS = (window.MOCK_IGNORED_CLICKS || 0) + 1; return; }
+        open();
+      });
+      row.addEventListener("keydown", (e) => { if (e.key === "Enter" && !window.MOCK_IGNORE_RESULT_INPUT) open(); });
+      holder.append(row);
+    }, 150);
+  });
+}
+// The chat list, as on real WhatsApp: it stays on the page behind the New chat panel.
+const paneSide = document.createElement("div");
+paneSide.id = "pane-side";
+paneSide.innerHTML = ["Alice", "Bob", "Carol"].map((n) => `<div role="listitem"><div role="button" tabindex="0">${n}</div></div>`).join("");
+document.getElementById("side").append(paneSide);
+const searchBox = document.querySelector("#side input");
+const results = document.createElement("div");
+document.getElementById("side").append(results);
+searchArea(searchBox, results, true, "MOCK_EXISTING_OPENS");
+// MOCK_NOTIFY_PROMPT: WhatsApp's "Get notifications" popup (seen in Safari, Nov 26 2026). While it's
+// open, + does nothing. "Not now" closes it; "Continue" would ask the browser for permission.
+window.mockNotifyPrompt = () => {
+  const d = document.createElement("div");
+  d.setAttribute("data-animate-modal-popup", "true");
+  d.innerHTML = `<div role="dialog" style="position:fixed;top:30%;left:30%;background:#fff;border:1px solid;padding:10px">Get notifications for WhatsApp<br>Safari will show notifications when you get new messages.<br><button id="np-continue"><div>Continue</div></button><button id="np-later"><div>Not now</div></button></div>`;
+  d.querySelector("#np-continue").addEventListener("click", () => { window.MOCK_NOTIFY_CONTINUE = (window.MOCK_NOTIFY_CONTINUE || 0) + 1; });
+  d.querySelector("#np-later").addEventListener("click", () => { window.MOCK_NOTIFY_LATER = (window.MOCK_NOTIFY_LATER || 0) + 1; d.remove(); });
+  document.body.append(d);
+};
+document.querySelector('#side [aria-label="New chat"]').addEventListener("click", () => {
+  if (document.querySelector("[data-animate-modal-popup]")) { window.MOCK_PLUS_BLOCKED = (window.MOCK_PLUS_BLOCKED || 0) + 1; return; }
+  if (document.getElementById("drawer")) return;
+  const dr = document.createElement("div");
+  dr.id = "drawer";
+  dr.innerHTML = '<input type="text" placeholder="Search name or number"><div></div>';
+  document.getElementById("side").append(dr);
+  const inp = dr.querySelector("input");
+  searchArea(inp, dr.querySelector("div"), false, "MOCK_NEWCHAT_OPENS");
+  // Real WhatsApp may not focus it: the extension has to find it anyway.
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.getElementById("drawer")?.remove(); });
+window.MOCK = { sent, chats };
+</script>
+</body></html>

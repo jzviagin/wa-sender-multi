@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "WA Sender Multi",
-  "version": "2.1",
-  "description": "Fill a templated message for any phone number in the open WhatsApp Web window, ready to review and send.",
+  "version": "2.2",
+  "description": "Fill a templated message for any phone number in WhatsApp Web, or send a personalized message to a whole list from a screenshot.",
   "icons": {
     "16": "icons/16.png",
     "48": "icons/48.png",
@@ -29,10 +29,15 @@
   },
   "permissions": [
     "scripting",
-    "storage"
+    "storage",
+    "activeTab",
+    "unlimitedStorage",
+    "power",
+    "nativeMessaging"
   ],
   "host_permissions": [
-    "https://web.whatsapp.com/*"
+    "https://web.whatsapp.com/*",
+    "https://api.anthropic.com/*"
   ],
   "content_scripts": [
     {
@@ -42,6 +47,10 @@
       "js": [
         "config.js",
         "phone.js",
+        "bulklib.js",
+        "debuglog.js",
+        "wa.js",
+        "bulk.js",
         "content.js"
       ],
       "run_at": "document_idle"
